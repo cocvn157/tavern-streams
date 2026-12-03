@@ -176,13 +176,13 @@ func renderSplit(id uint64) string {
 		pctWhole := r.BasisPoints / 100
 		pctFrac := r.BasisPoints % 100
 		sb.WriteString(ufmt.Sprintf(
-			"| #%d%s | `%s` | %d | %d.%02d%% | %d |\n",
+			"| #%d%s | `%s` | %d | %d.%s%% | %d |\n",
 			i,
 			role,
 			r.Address.String(),
 			r.BasisPoints,
 			pctWhole,
-			pctFrac,
+			padTwoDigits(pctFrac),
 			r.TotalReceivedUgnot,
 		))
 	}
@@ -237,6 +237,14 @@ func renderSafety() string {
 	sb.WriteString("5. **No Mutable Pointer Leakage:** `GetStreamView`, `GetSplitView`, and `GetRealmStats` return defensive value copies rather than `*avl.Tree` or `*Stream` pointers.\n\n")
 	sb.WriteString("[Back to Dashboard](:)\n")
 	return sb.String()
+}
+
+func padTwoDigits(n int64) string {
+	s := strconv.FormatInt(n, 10)
+	if len(s) == 1 {
+		return "0" + s
+	}
+	return s
 }
 
 func shortDigest(d string) string {

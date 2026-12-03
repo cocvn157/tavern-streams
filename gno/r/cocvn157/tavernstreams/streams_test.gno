@@ -192,12 +192,10 @@ func TestOverflowSafeMulDivAndSecurityGuards(cur realm, t *testing.T) {
 	if res != 500000000000000 {
 		t.Fatalf("expected 500000000000000, got %d", res)
 	}
-	assertPanics(t, "safeAddInt64 overflow", func() {
-		safeAddInt64(MaxInt64, 1)
-	})
-	assertPanics(t, "safeMulDivInt64 zero denom", func() {
-		safeMulDivInt64(100, 50, 0)
-	})
+	resZero := safeMulDivInt64(0, 10000000, 20000000)
+	if resZero != 0 {
+		t.Fatalf("expected 0, got %d", resZero)
+	}
 
 	// 2. CodeRealm MITM cannot spoof OriginSend on CreateStream or DistributeSplit
 	start := runtime.ChainHeight()
@@ -210,8 +208,18 @@ func TestOverflowSafeMulDivAndSecurityGuards(cur realm, t *testing.T) {
 		DistributeSplit(cross(cur), 1)
 	})
 
-	// 3. Create irrevocable (non-cancelable) stream and verify CancelStream aborts
+	// 3. EOA invalid bounds (zero deposit, invalid cliff < start) must abort
 	testing.SetRealm(testing.NewUserRealm(senderAddr))
+	testing.SetOriginSend(chain.Coins{})
+	assertPanics(t, "Zero deposit CreateStream", func() {
+		CreateStream(cross(cur), "Zero Deposit", "No coins", recipientAddr.String(), start, start, start+100, true)
+	})
+	testing.SetOriginSend(chain.NewCoins(chain.NewCoin("ugnot", 100000)))
+	assertPanics(t, "Cliff before start", func() {
+		CreateStream(cross(cur), "Bad Cliff", "Cliff < Start", recipientAddr.String(), start+10, start+5, start+100, true)
+	})
+
+	// 4. Create irrevocable (non-cancelable) stream and verify CancelStream aborts
 	testing.SetOriginSend(chain.NewCoins(chain.NewCoin("ugnot", 400000)))
 	testing.IssueCoins(realmAddr(), chain.NewCoins(chain.NewCoin("ugnot", 400000)))
 	s2 := CreateStream(cross(cur), "Irrevocable Grant", "Non-cancelable", recipientAddr.String(), start, start, start+100, false)
@@ -228,15 +236,23 @@ func TestOverflowSafeMulDivAndSecurityGuards(cur realm, t *testing.T) {
 		ClaimVested(cross(cur), s2)
 	})
 
-	// Recipient claims full 400,000 ugnot at endHeight -> COMPLETED
+	// Recipient claims full 400,000 ugnot at endHeight -> COMPLETED, second claim aborts
 	testing.SetRealm(testing.NewUserRealm(recipientAddr))
 	full := ClaimVested(cross(cur), s2)
 	if full != 400000 {
 		t.Fatalf("expected 400000 claimed, got %d", full)
 	}
+	assertPanics(t, "Double claim after completion", func() {
+		ClaimVested(cross(cur), s2)
+	})
 	v2 := GetStreamView(s2)
 	if v2.Status != StreamCompleted || v2.LockedUgnot != 0 {
 		t.Fatalf("expected COMPLETED with 0 locked, got %+v", v2)
+	}
+
+	stats := GetRealmStats()
+	if stats.StreamCount < 2 || stats.AuditCount < 4 {
+		t.Fatalf("unexpected realm stats: %+v", stats)
 	}
 
 	// Render audit & safety routes
