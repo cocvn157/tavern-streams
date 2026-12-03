@@ -30,4 +30,5 @@ jobs:
 
       - name: Run Gno Realm unit tests
         run: |
-          gno test -root-dir /tmp/gno -v ./gno/r/cocvn157/tavernstreams
+          cd gno/r/cocvn157/tavernstreams
+          gno test -root-dir /tmp/gno -v .
